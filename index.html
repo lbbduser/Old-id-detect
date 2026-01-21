@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalStorage UID Account Manager</title>
+  <style>
+    body{font-family:Arial,sans-serif;background:#0f172a;color:#e5e7eb;padding:20px}
+    h1{font-size:22px;margin-bottom:10px}
+    .box{background:#111827;padding:15px;border-radius:10px;margin-bottom:15px}
+    label{display:block;margin-bottom:6px;font-size:14px}
+    textarea{width:100%;height:160px;background:#020617;color:#e5e7eb;border:1px solid #334155;border-radius:8px;padding:10px}
+    input{background:#020617;color:#e5e7eb;border:1px solid #334155;border-radius:6px;padding:8px}
+    button{padding:8px 14px;border-radius:6px;border:none;cursor:pointer;margin-top:10px;margin-right:5px}
+    .blue{background:#2563eb;color:white}
+    .red{background:#dc2626;color:white}
+    .gray{background:#475569;color:white}
+    .notice{background:#020617;border:1px solid #334155;padding:10px;border-radius:8px;margin-top:10px;font-size:13px}
+  </style>
+</head>
+<body>
+
+<h1>📁 UID Account Date Manager (LocalStorage)</h1>
+
+<div class="box">
+  <label>Select Date</label>
+  <input type="date" id="dateInput" onchange="loadDateData()" />
+
+  <label style="margin-top:10px">Enter Accounts (one per line)</label>
+  <textarea id="dataInput" placeholder="UID|PASS|2FA"></textarea>
+
+  <button class="blue" onclick="saveData()">Save Data</button>
+  <button class="gray" onclick="copyTextarea()">Copy Textarea</button>
+</div>
+
+<div class="box">
+  <h3>Duplicate Check Result</h3>
+  <div id="duplicateInfo" class="notice">No duplicate check yet.</div>
+  <button class="red" onclick="removeDuplicates()">Remove Duplicates</button>
+  <button class="gray" onclick="copyDuplicates()">Copy Duplicates (with dates)</button>
+</div>
+
+<script>
+const STORAGE_KEY = 'account_date_data';
+let lastDuplicateUIDs = [];
+let lastDuplicateReport = [];
+
+function getAllData(){
+  return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+}
+
+function saveAllData(data){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function extractUID(line){
+  return line.split('|')[0].trim();
+}
+
+// 1️⃣ AUTO LOAD DATA WHEN DATE SELECTED
+function loadDateData(){
+  const date = document.getElementById('dateInput').value;
+  const textarea = document.getElementById('dataInput');
+  const allData = getAllData();
+
+  if(allData[date]){
+    textarea.value = allData[date].join('\n');
+  }else{
+    textarea.value = '';
+  }
+}
+
+function saveData(){
+  const date = document.getElementById('dateInput').value;
+  const textarea = document.getElementById('dataInput');
+  const raw = textarea.value.trim();
+  if(!date || !raw){alert('Date and data required');return;}
+
+  const newLines = raw.split(/\n+/).map(l=>l.trim()).filter(Boolean);
+
+  const allData = getAllData();
+  lastDuplicateUIDs = [];
+  lastDuplicateReport = [];
+
+  for(const d in allData){
+    if(d === date) continue;
+
+    allData[d].forEach(oldLine=>{
+      const oldUID = extractUID(oldLine);
+
+      newLines.forEach(line=>{
+        const uid = extractUID(line);
+        if(uid === oldUID){
+          lastDuplicateUIDs.push(uid);
+          lastDuplicateReport.push(`${uid} | duplicated with date ${d}`);
+        }
+      });
+    });
+  }
+
+  allData[date] = newLines;
+  saveAllData(allData);
+
+  const info = document.getElementById('duplicateInfo');
+  if(lastDuplicateReport.length){
+    info.innerHTML = `<b>Total Duplicates:</b> ${lastDuplicateReport.length}<br><br>` + lastDuplicateReport.join('<br>');
+  }else{
+    info.innerHTML = '✅ No duplicates found.';
+  }
+
+  alert('Data saved');
+}
+
+function removeDuplicates(){
+  const date = document.getElementById('dateInput').value;
+  const textarea = document.getElementById('dataInput');
+  if(!date){alert('Select date first');return;}
+  if(!lastDuplicateUIDs.length){alert('No duplicates to remove');return;}
+
+  let currentLines = textarea.value.split(/\n+/).map(l=>l.trim()).filter(Boolean);
+  currentLines = currentLines.filter(line=>!lastDuplicateUIDs.includes(extractUID(line)));
+
+  textarea.value = currentLines.join('\n');
+
+  const allData = getAllData();
+  allData[date] = currentLines;
+  saveAllData(allData);
+
+  document.getElementById('duplicateInfo').innerHTML = '🗑️ Duplicates removed from textarea and saved data.';
+  lastDuplicateUIDs = [];
+}
+
+function copyTextarea(){
+  const textarea = document.getElementById('dataInput');
+  textarea.select();
+  document.execCommand('copy');
+  alert('Textarea copied');
+}
+
+// 2️⃣ COPY DUPLICATES WITH DATE INFO
+function copyDuplicates(){
+  if(!lastDuplicateReport.length){alert('No duplicate data');return;}
+  const temp = document.createElement('textarea');
+  temp.value = lastDuplicateReport.join('\n');
+  document.body.appendChild(temp);
+  temp.select();
+  document.execCommand('copy');
+  document.body.removeChild(temp);
+  alert('Duplicate report copied');
+}
+</script>
+
+</body>
+</html>
